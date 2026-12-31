@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Chart — GOLD, BTC, ETH, US OIL, NIFTY 50, BANKNIFTY, SENSEX + TP1-TP3</title>
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0d1117; color: #e6edf3; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    .top-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 12px; background: #161b22; border-bottom: 1px solid #30363d;
+    }
+    .group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .divider { width: 1px; height: 20px; background: #30363d; }
+
+    .btn {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 5px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn.asset.active { background: #238636; color: #fff; border-color: #2ea043; }
+    .btn.asset.gold.active { background: #9e6a03; color: #fff; border-color: #d29922; }
+    .btn.asset.oil.active { background: #6e40c9; color: #fff; border-color: #a371f7; }
+    .btn.asset.india.active { background: #0969da; color: #fff; border-color: #58a6ff; }
+    .btn.tf.active { background: #1f6feb; color: #fff; border-color: #388bfd; }
+
+    .status-pill {
+      font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+      background: #21262d; border: 1px solid #30363d; color: #8b949e; white-space: nowrap;
+    }
+    .status-pill.live { color: #3fb950; border-color: #238636; background: rgba(35, 134, 54, 0.14); }
+    .status-pill.warn { color: #d29922; border-color: #9e6a03; background: rgba(158, 106, 3, 0.16); }
+
+    #chart-wrap { position: relative; flex: 1; width: 100%; }
+    #chart { width: 100%; height: 100%; }
+
+    #overlay {
+      position: absolute; top: 12px; left: 14px; z-index: 15;
+      display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none;
+    }
+    .chip {
+      background: rgba(22, 27, 34, 0.88); border: 1px solid #30363d;
+      padding: 5px 10px; border-radius: 6px; font-size: 12.5px; font-weight: 700;
+    }
+    .chip.tf { color: #58a6ff; border-color: #1f6feb; }
+    .chip.price { color: #3fb950; }
+    .chip.ema { color: #f0883e; border-color: #9e6a03; }
+    .chip.vwap { color: #39d353; border-color: #238636; }
+    .chip.gate { color: #a371f7; border-color: #6e40c9; }
+
+    #signal-badge {
+      display: inline-block; position: absolute; top: 50px; left: 14px; z-index: 20;
+      padding: 7px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 700; pointer-events: none;
+      max-width: calc(100% - 28px);
+    }
+    #signal-badge.no-entry { background: rgba(33, 38, 45, 0.94); border: 1px solid #8b949e; color: #c9d1d9; }
+    #signal-badge.buy { background: rgba(35, 134, 54, 0.92); border: 1px solid #3fb950; color: #fff; }
+    #signal-badge.sell { background: rgba(218, 54, 51, 0.92); border: 1px solid #f85149; color: #fff; }
+    .conf { font-size: 11px; margin-left: 6px; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,0.28); }
+    .sub-levels { display: block; font-size: 11px; font-weight: 600; margin-top: 3px; opacity: 0.95; }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="group" id="asset-bar">
+      <button class="btn asset gold active" data-type="gold" data-symbol="XAUUSDT" data-label="GOLD">GOLD (LIVE)</button>
+      <button class="btn asset" data-type="crypto" data-symbol="BTCUSDT" data-label="BTC">BTC</button>
+      <button class="btn asset" data-type="crypto" data-symbol="ETHUSDT" data-label="ETH">ETH</button>
+      <button class="btn asset oil" data-type="oil" data-symbol="USOILUSDT" data-label="US OIL">US OIL</button>
+      <button class="btn asset india" data-type="india" data-symbol="NIFTY50" data-label="NIFTY 50">NIFTY 50</button>
+      <button class="btn asset india" data-type="india" data-symbol="BANKNIFTY" data-label="BANKNIFTY">BANKNIFTY</button>
+      <button class="btn asset india" data-type="india" data-symbol="SENSEX" data-label="SENSEX">SENSEX</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="group" id="tf-bar">
+      <button class="btn tf" data-tf="1m" data-api="1m">1m</button>
+      <button class="btn tf" data-tf="3m" data-api="3m">3m</button>
+      <button class="btn tf active" data-tf="5m" data-api="5m">5m</button>
+      <button class="btn tf" data-tf="15m" data-api="15m">15m</button>
+      <button class="btn tf" data-tf="30m" data-api="30m">30m</button>
+      <button class="btn tf" data-tf="1h" data-api="1h">1h</button>
+      <button class="btn tf" data-tf="2h" data-api="2h">2h</button>
+      <button class="btn tf" data-tf="4h" data-api="4h">4h</button>
+      <button class="btn tf" data-tf="6h" data-api="6h">6h</button>
+      <button class="btn tf" data-tf="12h" data-api="12h">12h</button>
+      <button class="btn tf" data-tf="1D" data-api="1d">1D</button>
+      <button class="btn tf" data-tf="3D" data-api="3d">3D</button>
+      <button class="btn tf" data-tf="1W" data-api="1w">1W</button>
+      <button class="btn tf" data-tf="1M" data-api="1M">1M</button>
+      <button class="btn tf" data-tf="12M" data-api="1M" data-yearly="true">12M</button>
+    </div>
+
+    <span id="status" class="status-pill">Connecting...</span>
+  </div>
+
+  <div id="chart-wrap">
+    <div id="overlay">
+      <span class="chip" id="ov-sym">GOLD</span>
+      <span class="chip tf" id="ov-tf">5m</span>
+      <span class="chip price" id="ov-price">--</span>
+      <span class="chip ema">EMA 200</span>
+      <span class="chip vwap">VWAP</span>
+      <span class="chip gate">STRATEGY SL • TP1-3</span>
+    </div>
+    <div id="signal-badge" class="no-entry">NO ENTRY <span class="conf">Waiting for Level 4+ Confluence</span></div>
+    <div id="chart"></div>
+  </div>
+
+  <script>
+    // NIFTY 50, BANKNIFTY, SENSEX-এর জন্য আপনার Proxy/Worker URL দিন (যেমন https://your-project.vercel.app)
+    const PROXY_BASE = '';
+
+    const MARKET_STRUCTURE_RULES = Object.freeze({
+      fvgRules: Object.freeze({ impulseLookback: 12, impulseMultiplier: 1.4 }),
+      fibonacciRules: Object.freeze({ levels: [0.382, 0.5, 0.618], minLevelToTrade: 4 }),
+      riskRules: Object.freeze({ useStrategySL: true, tpMultipliers: Object.freeze([1.0, 2.0, 3.0]) }),
+    });
+
+    const chartEl = document.getElementById('chart');
+    const statusEl = document.getElementById('status');
+    const ovSym = document.getElementById('ov-sym');
+    const ovTf = document.getElementById('ov-tf');
+    const ovPrice = document.getElementById('ov-price');
+    const badgeEl = document.getElementById('signal-badge');
+
+    const chart = LightweightCharts.createChart(chartEl, {
+      layout: { background: { color: '#0d1117' }, textColor: '#c9d1d9' },
+      grid: { vertLines: { color: '#1b222c' }, horzLines: { color: '#1b222c' } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#30363d' },
+      timeScale: { borderColor: '#30363d', timeVisible: true, secondsVisible: false },
+    });
+
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#26a69a', downColor: '#ef5350',
+      borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+    });
+
+    const ema200Series = chart.addLineSeries({
+      color: '#f0883e', lineWidth: 2,
+      priceLineVisible: false, lastValueVisible: false, title: '',
+    });
+
+    const vwapSeries = chart.addLineSeries({
+      color: '#39d353', lineWidth: 2,
+      priceLineVisible: false, lastValueVisible: false, title: '',
+    });
+
+    window.addEventListener('resize', () => {
+      chart.applyOptions({ width: chartEl.clientWidth, height: chartEl.clientHeight });
+    });
+
+    let currentAsset = { type: 'gold', symbol: 'XAUUSDT', label: 'GOLD' };
+    let currentTf = { label: '5m', api: '5m', yearly: false };
+    let activeSource = null;
+    let candles = [];
+    let socket = null;
+    let reconnectTimer = null;
+    let pollTimer = null;
+    let lines = [];
+    let isDisposing = false;
+
+    const isRed = c => c.close < c.open;
+    const isGreen = c => c.close > c.open;
+    const currencyPrefix = () => (currentAsset.type === 'india' ? '₹' : '$');
+
+    function setStatus(text, mode = 'idle') {
+      statusEl.textContent = `${currentAsset.label} • ${currentTf.label} • ${text}`;
+      statusEl.className = 'status-pill' + (mode === 'live' ? ' live' : mode === 'warn' ? ' warn' : '');
+    }
+
+    function clearLines() {
+      lines.forEach(l => candleSeries.removePriceLine(l));
+      lines = [];
+    }
+
+    function calcEMA(data, period = 200) {
+      if (!data.length) return [];
+      const k = 2 / (period + 1);
+      const out = [data[0].close];
+      for (let i = 1; i < data.length; i++) out.push(data[i].close * k + out[i - 1] * (1 - k));
+      return out;
+    }
+
+    function calcVWAP(data) {
+      const out = [];
+      let cumPV = 0, cumV = 0, lastDay = null;
+      for (const c of data) {
+        const day = new Date(c.time * 1000).toISOString().slice(0, 10);
+        if (day !== lastDay) { cumPV = 0; cumV = 0; lastDay = day; }
+        const typical = (c.high + c.low + c.close) / 3;
+        const vol = c.volume && c.volume > 0 ? c.volume : 1;
+        cumPV += typical * vol;
+        cumV += vol;
+        out.push(cumV > 0 ? cumPV / cumV : c.close);
+      }
+      return out;
+    }
+
+    function isLineChoppy(data, line, idx, lookback = 12) {
+      const start = Math.max(1, idx - lookback);
+      let flips = 0;
+      for (let k = start + 1; k <= idx; k++) {
+        const prev = data[k - 1].close >= line[k - 1] ? 1 : -1;
+        const curr = data[k].close >= line[k] ? 1 : -1;
+        if (prev !== curr) flips++;
+      }
+      return flips >= 4;
+    }
+
+    function getPreviousDayLevels(data, idx) {
+      const curDay = new Date(data[idx].time * 1000).toISOString().slice(0, 10);
+      let prevDay = null;
+      for (let k = idx - 1; k >= 0; k--) {
+        const d = new Date(data[k].time * 1000).toISOString().slice(0, 10);
+        if (d !== curDay) { prevDay = d; break; }
+      }
+      if (!prevDay) return null;
+      let high = -Infinity, low = Infinity, close = null;
+      for (let k = 0; k < idx; k++) {
+        const d = new Date(data[k].time * 1000).toISOString().slice(0, 10);
+        if (d === prevDay) {
+          high = Math.max(high, data[k].high);
+          low = Math.min(low, data[k].low);
+          close = data[k].close;
+        }
+      }
+      return close != null ? { pdh: high, pdl: low, pdc: close } : null;
+    }
+
+    function getZones(data, endIdx, lookback = 180, tolPct = 0.003) {
+      const start = Math.max(2, endIdx - lookback);
+      const highs = [], lows = [];
+      for (let i = start; i < endIdx - 1; i++) {
+        if (data[i].high >= data[i - 1].high && data[i].high >= data[i + 1].high) highs.push(data[i].high);
+        if (data[i].low <= data[i - 1].low && data[i].low <= data[i + 1].low) lows.push(data[i].low);
+      }
+      const cluster = vals => {
+        const sorted = [...vals].sort((a, b) => a - b);
+        const out = [];
+        for (const v of sorted) {
+          const last = out[out.length - 1];
+          if (last && Math.abs(v - last.price) / last.price <= tolPct) {
+            last.vals.push(v);
+            last.price = last.vals.reduce((a, b) => a + b, 0) / last.vals.length;
+            last.hits = last.vals.length;
+          } else out.push({ price: v, vals: [v], hits: 1 });
+        }
+        return out;
+      };
+      return { resistances: cluster(highs), supports: cluster(lows) };
+    }
+
+    function getRetestSetup(data, ema, i, zones) {
+      const c = data[i], prev = data[i - 1];
+      if (!prev) return null;
+      const resPrices = zones.resistances.map(r => r.price);
+      const supPrices = zones.supports.map(s => s.price);
+
+      if (isGreen(c)) {
+        const zone = resPrices.find(r => prev.low <= r * 1.002 && prev.close >= r * 0.997 && c.close > r * 1.001);
+        if (zone) return { side: 'BUY', type: 'POST_RETEST', sl: Math.min(prev.low, zone * 0.997), sizeMult: 1.0 };
+        const sup = supPrices.find(s => prev.low < s * 0.999 && prev.close > s * 0.998 && c.close > prev.high);
+        if (sup) return { side: 'BUY', type: 'CHOCH_RETEST', sl: Math.min(prev.low, c.low), sizeMult: 1.0 };
+        const res = resPrices.find(r => Math.abs(prev.high - r) / r <= 0.0025 && c.close > prev.high);
+        if (res && isRed(prev)) return { side: 'BUY', type: 'PRE_RETEST', sl: prev.low, sizeMult: 0.5 };
+      }
+      if (isRed(c)) {
+        const zone = supPrices.find(s => prev.high >= s * 0.998 && prev.close <= s * 1.003 && c.close < s * 0.999);
+        if (zone) return { side: 'SELL', type: 'POST_RETEST', sl: Math.max(prev.high, zone * 1.003), sizeMult: 1.0 };
+        const res = resPrices.find(r => prev.high > r * 1.001 && prev.close < r * 1.002 && c.close < prev.low);
+        if (res) return { side: 'SELL', type: 'CHOCH_RETEST', sl: Math.max(prev.high, c.high), sizeMult: 1.0 };
+        const sup = supPrices.find(s => Math.abs(prev.low - s) / s <= 0.0025 && c.close < prev.low);
+        if (sup && isGreen(prev)) return { side: 'SELL', type: 'PRE_RETEST', sl: prev.high, sizeMult: 0.5 };
+      }
+      const e = ema[i];
+      if (e) {
+        if (isGreen(c) && c.close > e && isRed(prev) && prev.low > e && c.close > prev.high) return { side: 'BUY', type: 'TREND_RETEST', sl: Math.min(prev.low, e), sizeMult: 1.0 };
+        if (isRed(c) && c.close < e && isGreen(prev) && prev.high < e && c.close < prev.low) return { side: 'SELL', type: 'TREND_RETEST', sl: Math.max(prev.high, e), sizeMult: 1.0 };
+      }
+      return null;
+    }
+
+    function findActiveFVG(data, endIdx, lookback = 35) {
+      const start = Math.max(16, endIdx - lookback);
+      const c = data[endIdx];
+      let found = null;
+      for (let k = start; k <= endIdx - 1; k++) {
+        const c1 = data[k - 1], c2 = data[k], c3 = data[k + 1];
+        if (!c1 || !c2 || !c3) continue;
+        let avgRange = 0;
+        for (let m = k - 12; m < k; m++) avgRange += (data[m].high - data[m].low);
+        avgRange /= 12;
+        if (avgRange <= 0 || (c2.high - c2.low) < avgRange * MARKET_STRUCTURE_RULES.fvgRules.impulseMultiplier) continue;
+        if (c3.low > c1.high) {
+          const low = c1.high, high = c3.low;
+          if (!data.slice(k + 2, endIdx + 1).some(b => b.low <= low) && c.low <= high && c.close >= low) found = { side: 'BUY', sl: Math.min(low * 0.998, c2.low) };
+        }
+        if (c3.high < c1.low) {
+          const low = c3.high, high = c1.low;
+          if (!data.slice(k + 2, endIdx + 1).some(b => b.high >= high) && c.high >= low && c.close <= high) found = { side: 'SELL', sl: Math.max(high * 1.002, c2.high) };
+        }
+      }
+      return found;
+    }
+
+    function checkVWAPAlignment(data, vwap, i) {
+      if (isLineChoppy(data, vwap, i, 10)) return null;
+      const c = data[i], prev = data[i - 1], v = vwap[i];
+      if (!v || !prev) return null;
+      if (c.close > v && prev.low <= v * 1.0015 && isGreen(c)) return { side: 'BUY', sl: Math.min(prev.low, v * 0.9985) };
+      if (c.close < v && prev.high >= v * 0.9985 && isRed(c)) return { side: 'SELL', sl: Math.max(prev.high, v * 1.0015) };
+      return null;
+    }
+
+    function checkFibAlignment(data, i, lookback = 80) {
+      const start = Math.max(0, i - lookback);
+      let swingLow = Infinity, swingHigh = -Infinity, lowIdx = start, highIdx = start;
+      for (let k = start; k < i; k++) {
+        if (data[k].low < swingLow) { swingLow = data[k].low; lowIdx = k; }
+        if (data[k].high > swingHigh) { swingHigh = data[k].high; highIdx = k; }
+      }
+      const span = swingHigh - swingLow;
+      if (span <= 0) return null;
+      const c = data[i], tol = span * 0.035;
+      const levels = [0.618, 0.5, 0.382];
+      if (lowIdx < highIdx && isGreen(c)) {
+        const hit = levels.find(f => Math.abs(c.low - (swingHigh - span * f)) <= tol && c.close > swingHigh - span * f);
+        if (hit != null) return { side: 'BUY', fib: hit, sl: swingLow };
+      }
+      if (highIdx < lowIdx && isRed(c)) {
+        const hit = levels.find(f => Math.abs(c.high - (swingLow + span * f)) <= tol && c.close < swingLow + span * f);
+        if (hit != null) return { side: 'SELL', fib: hit, sl: swingHigh };
+      }
+      return null;
+    }
+
+    function checkEMA200Alignment(data, ema, i) {
+      if (isLineChoppy(data, ema, i, 14)) return null;
+      const c = data[i], prev = data[i - 1], e = ema[i];
+      if (!e || !prev) return null;
+      if (c.close > e && prev.low <= e * 1.0018 && isGreen(c)) return { side: 'BUY', sl: Math.min(prev.low, e * 0.998) };
+      if (c.close < e && prev.high >= e * 0.9982 && isRed(c)) return { side: 'SELL', sl: Math.max(prev.high, e * 1.002) };
+      return null;
+    }
+
+    function checkLiquiditySweep(data, i, zones) {
+      const c = data[i], prev = data[i - 1];
+      if (!prev) return null;
+      const pd = getPreviousDayLevels(data, i);
+      const eqHigh = zones.resistances.find(r => r.hits >= 2);
+      const eqLow = zones.supports.find(s => s.hits >= 2);
+      if (isGreen(c)) {
+        const sweptPDL = pd && prev.low < pd.pdl && prev.close > pd.pdl;
+        const sweptEqLow = eqLow && prev.low < eqLow.price && prev.close > eqLow.price;
+        if ((sweptPDL || sweptEqLow) && c.close > prev.high) return { side: 'BUY', tag: sweptPDL ? 'PDL_SWEEP' : 'EQL_SWEEP', sl: Math.min(prev.low, c.low) };
+      }
+      if (isRed(c)) {
+        const sweptPDH = pd && prev.high > pd.pdh && prev.close < pd.pdh;
+        const sweptEqHigh = eqHigh && prev.high > eqHigh.price && prev.close < eqHigh.price;
+        if ((sweptPDH || sweptEqHigh) && c.close < prev.low) return { side: 'SELL', tag: sweptPDH ? 'PDH_SWEEP' : 'EQH_SWEEP', sl: Math.max(prev.high, c.high) };
+      }
+      return null;
+    }
+
+    function checkICTConfluence(data, i, lookback = 60) {
+      const start = Math.max(0, i - lookback);
+      let rangeLow = Infinity, rangeHigh = -Infinity;
+      for (let k = start; k < i; k++) { rangeLow = Math.min(rangeLow, data[k].low); rangeHigh = Math.max(rangeHigh, data[k].high); }
+      const span = rangeHigh - rangeLow;
+      if (span <= 0) return null;
+      const eq = rangeLow + span * 0.5;
+      const c = data[i], prev = data[i - 1], ob = data[i - 2];
+      if (!prev || !ob) return null;
+      const disp = (c.high - c.low) > (prev.high - prev.low) * 1.25;
+      if (c.close < eq && isRed(ob) && isGreen(c) && prev.low <= ob.high && disp) return { side: 'BUY', tag: 'ICT_DISC_OB', sl: Math.min(ob.low, c.low) };
+      if (c.close > eq && isGreen(ob) && isRed(c) && prev.high >= ob.low && disp) return { side: 'SELL', tag: 'ICT_PREM_OB', sl: Math.max(ob.high, c.high) };
+      return null;
+    }
+
+    function checkAlternatePocket(data, i, zones, lookback = 50) {
+      const start = Math.max(0, i - lookback);
+      let low = Infinity, high = -Infinity;
+      for (let k = start; k < i; k++) { low = Math.min(low, data[k].low); high = Math.max(high, data[k].high); }
+      const span = high - low;
+      if (span <= 0) return null;
+      const altLow = low + span * 0.32, altHigh = low + span * 0.68;
+      const c = data[i];
+      const nearHigh = zones.resistances.some(r => Math.abs(c.high - r.price) / r.price <= 0.0015);
+      const nearLow = zones.supports.some(s => Math.abs(c.low - s.price) / s.price <= 0.0015);
+      const lowerWick = Math.min(c.open, c.close) - c.low;
+      const upperWick = c.high - Math.max(c.open, c.close);
+      const body = Math.max(Math.abs(c.close - c.open), 1e-9);
+      if (isGreen(c) && !nearLow && c.low >= altLow && c.low <= altHigh && lowerWick > body * 1.1) return { side: 'BUY', tag: 'ALT_POCKET', sl: c.low };
+      if (isRed(c) && !nearHigh && c.high >= altLow && c.high <= altHigh && upperWick > body * 1.1) return { side: 'SELL', tag: 'ALT_POCKET', sl: c.high };
+      return null;
+    }
+
+    function evaluateTrades(data, ema, vwap) {
+      if (data.length < 210) return { markers: [], latest: null };
+      const minLevel = 4;
+      const markers = [];
+      let latest = null;
+      let lastIdx = -999;
+
+      for (let i = 205; i < data.length; i++) {
+        if (i - lastIdx < 3) continue;
+        const zones = getZones(data, i, 180, 0.003);
+        const retest = getRetestSetup(data, ema, i, zones);
+        const fvg = findActiveFVG(data, i, 35);
+        const vwapHit = checkVWAPAlignment(data, vwap, i);
+        const fibHit = checkFibAlignment(data, i, 80);
+        const emaHit = checkEMA200Alignment(data, ema, i);
+        const liqHit = checkLiquiditySweep(data, i, zones);
+        const ictHit = checkICTConfluence(data, i, 60);
+        const altHit = checkAlternatePocket(data, i, zones, 50);
+
+        const allHits = [retest, fvg, vwapHit, fibHit, emaHit, liqHit, ictHit, altHit].filter(Boolean);
+        const buyHits = allHits.filter(h => h.side === 'BUY');
+        const sellHits = allHits.filter(h => h.side === 'SELL');
+
+        let side = null, hits = [];
+        if (buyHits.length >= minLevel && buyHits.length > sellHits.length) { side = 'BUY'; hits = buyHits; }
+        else if (sellHits.length >= minLevel && sellHits.length > buyHits.length) { side = 'SELL'; hits = sellHits; }
+        else continue;
+
+        const level = hits.length;
+        const entry = data[i].close;
+        const validSLs = hits.map(h => h.sl).filter(s => Number.isFinite(s) && (side === 'BUY' ? s < entry : s > entry));
+        const sl = validSLs.length
+          ? (side === 'BUY' ? Math.max(...validSLs) : Math.min(...validSLs))
+          : (side === 'BUY' ? data[i].low : data[i].high);
+
+        const risk = Math.max(Math.abs(entry - sl), entry * 0.0005);
+        const dir = side === 'BUY' ? 1 : -1;
+        const mults = retest?.type === 'PRE_RETEST' ? [0.75, 1.5, 2.25] : MARKET_STRUCTURE_RULES.riskRules.tpMultipliers;
+        const [tp1, tp2, tp3] = mults.map(m => entry + dir * risk * m);
+
+        let outcome = 'OPEN';
+        for (let j = i + 1; j < data.length; j++) {
+          if (side === 'BUY') {
+            if (data[j].low <= sl) { outcome = 'SL'; break; }
+            if (data[j].high >= tp1) { outcome = 'TP1+'; break; }
+          } else {
+            if (data[j].high >= sl) { outcome = 'SL'; break; }
+            if (data[j].low <= tp1) { outcome = 'TP1+'; break; }
+          }
+        }
+
+        const tags = [
+          retest?.side === side ? retest.type : null,
+          fvg?.side === side ? 'FVG' : null,
+          vwapHit?.side === side ? 'VWAP' : null,
+          fibHit?.side === side ? `FIB_${fibHit.fib}` : null,
+          emaHit?.side === side ? 'EMA200' : null,
+          liqHit?.side === side ? liqHit.tag : null,
+          ictHit?.side === side ? ictHit.tag : null,
+          altHit?.side === side ? altHit.tag : null,
+        ].filter(Boolean).join('+');
+
+        markers.push({
+          time: data[i].time,
+          position: side === 'BUY' ? 'belowBar' : 'aboveBar',
+          color: outcome === 'SL' ? '#f85149' : side === 'BUY' ? '#3fb950' : '#f85149',
+          shape: side === 'BUY' ? 'arrowUp' : 'arrowDown',
+          text: `${side} L${level}`,
+        });
+
+        latest = { side, level, tags, entry, sl, tp1, tp2, tp3, outcome };
+        lastIdx = i;
+      }
+      return { markers, latest };
+    }
+
+    function plotTrade(sig) {
+      clearLines();
+      if (!sig || sig.level < 4) {
+        badgeEl.className = 'no-entry';
+        badgeEl.innerHTML = 'NO ENTRY <span class="conf">Waiting for Level 4+ Confluence</span>';
+        return;
+      }
+      badgeEl.className = sig.side === 'BUY' ? 'buy' : 'sell';
+      badgeEl.innerHTML = `${sig.side} • LEVEL ${sig.level} <span class="conf">${sig.outcome} • ${sig.tags}</span><span class="sub-levels">E: ${sig.entry.toFixed(2)} • SL: ${sig.sl.toFixed(2)} • TP1: ${sig.tp1.toFixed(2)} • TP2: ${sig.tp2.toFixed(2)} • TP3: ${sig.tp3.toFixed(2)}</span>`;
+
+      lines.push(candleSeries.createPriceLine({ price: sig.sl, title: 'SL', color: '#f85149', lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true }));
+      lines.push(candleSeries.createPriceLine({ price: sig.entry, title: 'Entry', color: '#58a6ff', lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true }));
+      lines.push(candleSeries.createPriceLine({ price: sig.tp1, title: 'TP1', color: '#f85149', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true }));
+      lines.push(candleSeries.createPriceLine({ price: sig.tp2, title: 'TP2', color: '#a371f7', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true }));
+      lines.push(candleSeries.createPriceLine({ price: sig.tp3, title: 'TP3', color: '#3fb950', lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true }));
+    }
+
+    function render(fitRecent = false) {
+      if (!candles.length) return;
+      candleSeries.setData(candles);
+      const ema = calcEMA(candles, 200);
+      const vwap = calcVWAP(candles);
+      ema200Series.setData(candles.map((c, i) => ({ time: c.time, value: ema[i] })));
+      vwapSeries.setData(candles.map((c, i) => ({ time: c.time, value: vwap[i] })));
+
+      const { markers, latest } = evaluateTrades(candles, ema, vwap);
+      candleSeries.setMarkers(markers);
+      plotTrade(latest);
+
+      ovPrice.textContent = `${currencyPrefix()}${candles[candles.length - 1].close.toFixed(2)}`;
+      if (fitRecent) {
+        chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - 90), to: candles.length + 5 });
+      }
+    }
+
+    function cleanupConnections() {
+      isDisposing = true;
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (socket) {
+        socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+        socket.close();
+        socket = null;
+      }
+    }
+
+    function mapBybitInterval(api) {
+      const m = { '1m': '1', '3m': '3', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '2h': '120', '4h': '240', '6h': '360', '12h': '720', '1d': 'D', '3d': 'D', '1w': 'W', '1M': 'M' };
+      return m[api] || '5';
+    }
+
+    async function fetchJSON(url) {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed.contents === 'string') return JSON.parse(parsed.contents);
+      return parsed;
+    }
+
+    async function fetchProxyIndia(symbol) {
+      if (!PROXY_BASE) throw new Error('Needs PROXY_BASE');
+      const data = await fetchJSON(`${PROXY_BASE}/api/candles?asset=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(currentTf.api)}`);
+      if (!Array.isArray(data?.bars) || !data.bars.length) throw new Error('Empty proxy bars');
+      return data.bars;
+    }
+
+    async function fetchBinance(base, symbol) {
+      const raw = await fetchJSON(`${base}?symbol=${symbol}&interval=${currentTf.api}&limit=1000`);
+      if (!Array.isArray(raw) || !raw.length) throw new Error('Empty');
+      return raw.map(k => ({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
+    }
+
+    async function fetchBybit(symbol) {
+      const interval = mapBybitInterval(currentTf.api);
+      const url = `https://api.bybit.com/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=1000`;
+      let json;
+      try { json = await fetchJSON(url); }
+      catch { json = await fetchJSON(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`); }
+      const list = json?.result?.list || [];
+      if (!list.length) throw new Error('Empty Bybit');
+      return list.reverse().map(k => ({ time: Math.floor(+k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] }));
+    }
+
+    async function fetchCandles() {
+      if (currentAsset.type === 'india') {
+        const bars = await fetchProxyIndia(currentAsset.symbol);
+        activeSource = { name: `Proxy ${currentAsset.label}`, ws: null };
+        return bars;
+      }
+
+      if (currentAsset.type === 'gold') {
+        try {
+          const bars = await fetchBinance('https://fapi.binance.com/fapi/v1/klines', 'XAUUSDT');
+          activeSource = { name: 'Binance XAUUSDT', ws: 'wss://fstream.binance.com/ws/xauusdt@kline_' };
+          return bars;
+        } catch {}
+        try {
+          const bars = await fetchBinance('https://api.binance.com/api/v3/klines', 'PAXGUSDT');
+          activeSource = { name: 'Binance PAXG/Gold', ws: 'wss://stream.binance.com:9443/ws/paxgusdt@kline_' };
+          return bars;
+        } catch {}
+        const bars = await fetchBybit('XAUUSDT');
+        activeSource = { name: 'Bybit XAUUSDT', ws: null };
+        return bars;
+      }
+
+      if (currentAsset.type === 'oil') {
+        try {
+          const bars = await fetchBybit('USOILUSDT');
+          activeSource = { name: 'Bybit USOILUSDT', ws: null };
+          return bars;
+        } catch {}
+        const bars = await fetchBinance('https://fapi.binance.com/fapi/v1/klines', 'USOILUSDT');
+        activeSource = { name: 'Binance USOILUSDT', ws: 'wss://fstream.binance.com/ws/usoilusdt@kline_' };
+        return bars;
+      }
+
+      const bars = await fetchBinance('https://api.binance.com/api/v3/klines', currentAsset.symbol);
+      activeSource = { name: `Binance ${currentAsset.label}`, ws: `wss://stream.binance.com:9443/ws/${currentAsset.symbol.toLowerCase()}@kline_` };
+      return bars;
+    }
+
+    async function pollOnce(fitRecent = false) {
+      try {
+        candles = await fetchCandles();
+        render(fitRecent);
+        setStatus(`Live • ${activeSource?.name || 'OK'}`, 'live');
+      } catch {
+        setStatus(currentAsset.type === 'india' && !PROXY_BASE ? 'Needs PROXY_BASE' : 'Feed Blocked / Retry', 'warn');
+      }
+    }
+
+    function connectWS() {
+      if (currentTf.yearly || !activeSource?.ws) return;
+      const ws = new WebSocket(`${activeSource.ws}${currentTf.api}`);
+      socket = ws;
+
+      ws.onmessage = (ev) => {
+        if (isDisposing || socket !== ws) return;
+        const msg = JSON.parse(ev.data);
+        if (!msg.k) return;
+        const k = msg.k;
+        const bar = { time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v };
+        const last = candles[candles.length - 1];
+        if (last && last.time === bar.time) candles[candles.length - 1] = bar;
+        else { candles.push(bar); if (candles.length > 1000) candles.shift(); }
+
+        candleSeries.update(bar);
+        const ema = calcEMA(candles, 200);
+        const vwap = calcVWAP(candles);
+        if (ema.length) ema200Series.update({ time: bar.time, value: ema[ema.length - 1] });
+        if (vwap.length) vwapSeries.update({ time: bar.time, value: vwap[vwap.length - 1] });
+        ovPrice.textContent = `${currencyPrefix()}${bar.close.toFixed(2)}`;
+
+        if (candles.length >= 210) {
+          const { markers, latest } = evaluateTrades(candles, ema, vwap);
+          candleSeries.setMarkers(markers);
+          plotTrade(latest);
+        }
+      };
+      ws.onclose = () => {
+        if (!isDisposing && socket === ws) {
+          reconnectTimer = setTimeout(connectWS, 3000);
+        }
+      };
+    }
+
+    async function loadChart() {
+      cleanupConnections();
+      isDisposing = false;
+      ovSym.textContent = currentAsset.label;
+      ovTf.textContent = currentTf.label;
+      setStatus('Loading...', 'idle');
+
+      await pollOnce(true);
+      connectWS();
+      pollTimer = setInterval(() => pollOnce(false), activeSource?.ws ? 25000 : 10000);
+    }
+
+    document.querySelectorAll('.btn.asset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.btn.asset').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentAsset = { type: btn.dataset.type, symbol: btn.dataset.symbol, label: btn.dataset.label };
+        loadChart();
+      });
+    });
+
+    document.querySelectorAll('.btn.tf').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.btn.tf').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTf = { label: btn.dataset.tf, api: btn.dataset.api, yearly: btn.dataset.yearly === 'true' };
+        loadChart();
+      });
+    });
+
+    loadChart();
+  </script>
+</body>
+</html>
